@@ -70,6 +70,34 @@ def test_format_footer_all_fields(monkeypatch, tmp_path):
     assert out == "gpt-5.4 · 68% · ~/projects/hermes"
 
 
+def test_format_footer_shows_fallback_transition_when_activated():
+    out = format_runtime_footer(
+        model="openai-codex/gpt-5.5",
+        context_tokens=0,
+        context_length=None,
+        cwd="",
+        fields=("fallback",),
+        fallback_activated=True,
+        primary_model="anthropic/claude-sonnet-4-6",
+    )
+
+    assert out == "fallback: claude-sonnet-4-6 → gpt-5.5"
+
+
+def test_format_footer_skips_fallback_when_primary_never_failed():
+    out = format_runtime_footer(
+        model="openai-codex/gpt-5.5",
+        context_tokens=0,
+        context_length=None,
+        cwd="",
+        fields=("fallback",),
+        fallback_activated=False,
+        primary_model="anthropic/claude-sonnet-4-6",
+    )
+
+    assert out == ""
+
+
 def test_format_footer_skips_missing_context_length():
     out = format_runtime_footer(
         model="openai/gpt-5.4",
@@ -153,14 +181,14 @@ def test_format_footer_unknown_field_silently_ignored():
 
 def test_resolve_defaults_off_empty_config():
     cfg = resolve_footer_config({}, "telegram")
-    assert cfg == {"enabled": False, "fields": ["model", "context_pct", "cwd"]}
+    assert cfg == {"enabled": False, "fields": ["model", "fallback", "context_pct", "cwd"]}
 
 
 def test_resolve_global_enable():
     user = {"display": {"runtime_footer": {"enabled": True}}}
     cfg = resolve_footer_config(user, "telegram")
     assert cfg["enabled"] is True
-    assert cfg["fields"] == ["model", "context_pct", "cwd"]
+    assert cfg["fields"] == ["model", "fallback", "context_pct", "cwd"]
 
 
 def test_resolve_platform_override_wins():
@@ -189,7 +217,7 @@ def test_resolve_platform_can_add_fields_only():
     }
     tg = resolve_footer_config(user, "telegram")
     assert tg["enabled"] is True
-    assert tg["fields"] == ["model", "context_pct", "cwd"]
+    assert tg["fields"] == ["model", "fallback", "context_pct", "cwd"]
     dc = resolve_footer_config(user, "discord")
     assert dc["enabled"] is True
     assert dc["fields"] == ["context_pct"]
@@ -229,6 +257,21 @@ def test_build_footer_returns_rendered_when_enabled(monkeypatch, tmp_path):
     (tmp_path / "proj").mkdir(exist_ok=True)
     assert "gpt-5.4" in out
     assert "25%" in out
+
+
+def test_build_footer_includes_fallback_status_when_enabled():
+    out = build_footer_line(
+        user_config={"display": {"runtime_footer": {"enabled": True, "fields": ["fallback"]}}},
+        platform_key="telegram",
+        model="openai-codex/gpt-5.5",
+        context_tokens=0,
+        context_length=None,
+        cwd="",
+        fallback_activated=True,
+        primary_model="anthropic/claude-sonnet-4-6",
+    )
+
+    assert out == "fallback: claude-sonnet-4-6 → gpt-5.5"
 
 
 def test_build_footer_per_platform_off_suppresses():
